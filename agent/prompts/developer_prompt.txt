@@ -1,0 +1,5 @@
+Analyze the localized bug carefully and propose the smallest, cleanest patch possible.
+Return a structured plan with:
+- target_file: relative path to the file needing repair
+- root_cause: concise technical explanation of the bug
+- fix_strategy: minimal code change required

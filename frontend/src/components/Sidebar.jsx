@@ -21,11 +21,10 @@ export default function Sidebar() {
             key={to}
             to={to}
             className={({ isActive }) =>
-              `flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition ${
-                isActive
-                  ? "bg-blue-500/15 text-blue-400 border border-blue-500/30"
-                  : "text-slate-400 hover:text-slate-100 hover:bg-[#1A1E2B]"
-              }`
+              "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition " +
+              (isActive
+                ? "bg-blue-500/15 text-blue-400 border border-blue-500/30"
+                : "text-slate-400 hover:text-slate-100 hover:bg-[#1A1E2B]")
             }
           >
             <Icon className="w-4 h-4" />
