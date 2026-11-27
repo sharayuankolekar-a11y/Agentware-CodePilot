@@ -40,7 +40,7 @@ async def complete_agent_task(payload: AgentCompletePayload, db: Session = Depen
 async def log_security_alert(payload: SecurityAlertCreate, db: Session = Depends(get_db)):
     alert = SecurityAlert(task_id=payload.task_id, alert_type=payload.alert_type, severity=payload.severity, description=payload.description)
     db.add(alert)
-db.commit()
-db.refresh(alert)
-await manager.broadcast({"event": "security_alert", "task_id": payload.task_id, "alert_type": payload.alert_type, "severity": payload.severity, "description": payload.description})
-return {"success": True, "alert": alert}
+    db.commit()
+    db.refresh(alert)
+    await manager.broadcast({"event": "security_alert", "task_id": payload.task_id, "alert_type": payload.alert_type, "severity": payload.severity, "description": payload.description})
+    return {"success": True, "alert": alert}

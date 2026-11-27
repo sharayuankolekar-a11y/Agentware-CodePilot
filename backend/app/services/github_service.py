@@ -17,8 +17,7 @@ def parse_repo_name(repo_url: str) -> str:
 def fetch_repo_info(repo_url: str) -> dict:
     try:
         g = get_github_client()
-        repo_name = parse_repo_name(repo_url)
-        repo = g.get_repo(repo_name)
+        repo = g.get_repo(parse_repo_name(repo_url))
         return {
             "full_name": repo.full_name,
             "description": repo.description,
@@ -33,8 +32,7 @@ def fetch_repo_info(repo_url: str) -> dict:
 def fetch_issue_details(repo_url: str, issue_number: int) -> dict:
     try:
         g = get_github_client()
-        repo_name = parse_repo_name(repo_url)
-        repo = g.get_repo(repo_name)
+        repo = g.get_repo(parse_repo_name(repo_url))
         issue = repo.get_issue(number=issue_number)
         return {
             "issue_number": issue.number,

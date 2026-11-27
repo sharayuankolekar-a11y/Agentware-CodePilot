@@ -14,25 +14,12 @@ async def dispatch_to_agent(payload: dict):
 async def create_task(payload: TaskCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     count = db.query(Task).count() + 1
     generated_id = f"TASK-{count:03d}"
-
-    new_task = Task(
-        task_id=generated_id,
-        issue_title=payload.issue_title,
-        issue_description=payload.issue_description,
-        repository_url=payload.repository_url,
-        status="Running"
-    )
+    new_task = Task(task_id=generated_id, issue_title=payload.issue_title, issue_description=payload.issue_description, repository_url=payload.repository_url, status="Running")
     db.add(new_task)
     db.add(AgentLog(task_id=generated_id, stage="System", message="Task received and queued for Member 3 Agent"))
     db.commit()
     db.refresh(new_task)
-
-    dispatch_payload = {
-        "task_id": new_task.task_id,
-        "issue_title": new_task.issue_title,
-        "issue_description": new_task.issue_description,
-        "repository_path": "/workspace/repo"
-    }
+    dispatch_payload = {"task_id": new_task.task_id, "issue_title": new_task.issue_title, "issue_description": new_task.issue_description, "repository_path": "/workspace/repo"}
     background_tasks.add_task(dispatch_to_agent, dispatch_payload)
     return {"task": new_task, "agent_dispatch_payload": dispatch_payload}
 

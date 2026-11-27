@@ -11,14 +11,14 @@ def list_pull_requests(db: Session = Depends(get_db)):
     return db.query(PullRequest).order_by(PullRequest.id.desc()).all()
 
 @router.get("/repo")
-def get_repository_details(repo_url: str = Query(..., description="Full GitHub repository URL")):
+def get_repository_details(repo_url: str = Query(...)):
     try:
         return fetch_repo_info(repo_url)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 @router.get("/issue")
-def get_github_issue(repo_url: str = Query(..., description="Full GitHub repository URL"), issue_number: int = Query(...)):
+def get_github_issue(repo_url: str = Query(...), issue_number: int = Query(...)):
     try:
         return fetch_issue_details(repo_url, issue_number)
     except ValueError as e:
