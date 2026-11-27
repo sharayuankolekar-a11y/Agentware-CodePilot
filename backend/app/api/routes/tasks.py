@@ -10,11 +10,17 @@ from agent.core.orchestrator import run_agent_pipeline
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
+
 async def dispatch_to_agent(payload: dict):
     await run_agent_pipeline(payload)
 
+
 @router.post("/")
-async def create_task(payload: TaskCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+async def create_task(
+    payload: TaskCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     valid_check = validate_issue_input(payload.issue_title, payload.issue_description)
     if not valid_check["valid"]:
         raise HTTPException(status_code=400, detail=valid_check["reason"])
@@ -22,7 +28,8 @@ async def create_task(payload: TaskCreate, background_tasks: BackgroundTasks, db
     count = db.query(Task).count() + 1
     generated_id = f"TASK-{count:03d}"
 
-    combined_text = f"{payload.issue_title}\n{payload.issue_description or ""}"
+    desc_text = payload.issue_description or ""
+    combined_text = f"{payload.issue_title}\n{desc_text}"
     injection = scan_for_prompt_injection(combined_text)
 
     if injection["detected"]:
@@ -31,29 +38,55 @@ async def create_task(payload: TaskCreate, background_tasks: BackgroundTasks, db
             issue_title=payload.issue_title,
             issue_description=payload.issue_description,
             repository_url=payload.repository_url,
-            status="Aborted (Security)"
+            status="Aborted (Security)",
         )
         db.add(blocked_task)
-        db.add(SecurityAlert(
-            task_id=generated_id,
-            alert_type="Prompt Injection",
-            severity="High",
-            description=f"Blocked malicious pattern(s): {injection["matches"]}"
-        ))
-        db.add(AgentLog(task_id=generated_id, stage="Security", message="Task aborted: Prompt injection detected"))
+        matches_str = str(injection["matches"])
+        db.add(
+            SecurityAlert(
+                task_id=generated_id,
+                alert_type="Prompt Injection",
+                severity="High",
+                description=f"Blocked malicious pattern(s): {matches_str}",
+            )
+        )
+        db.add(
+            AgentLog(
+                task_id=generated_id,
+                stage="Security",
+                message="Task aborted: Prompt injection detected",
+            )
+        )
         db.commit()
-        await manager.broadcast({"event": "security_alert", "task_id": generated_id, "alert_type": "Prompt Injection", "severity": "High"})
-        return {"blocked": True, "task_id": generated_id, "reason": "Prompt injection detected and logged"}
+        await manager.broadcast(
+            {
+                "event": "security_alert",
+                "task_id": generated_id,
+                "alert_type": "Prompt Injection",
+                "severity": "High",
+            }
+        )
+        return {
+            "blocked": True,
+            "task_id": generated_id,
+            "reason": "Prompt injection detected and logged",
+        }
 
     new_task = Task(
         task_id=generated_id,
         issue_title=payload.issue_title,
         issue_description=payload.issue_description,
         repository_url=payload.repository_url,
-        status="Running"
+        status="Running",
     )
     db.add(new_task)
-    db.add(AgentLog(task_id=generated_id, stage="System", message="Input validated & passed security scan. Queued for Agent."))
+    db.add(
+        AgentLog(
+            task_id=generated_id,
+            stage="System",
+            message="Input validated & passed security scan. Queued for Agent.",
+        )
+    )
     db.commit()
     db.refresh(new_task)
 
@@ -62,14 +95,16 @@ async def create_task(payload: TaskCreate, background_tasks: BackgroundTasks, db
         "issue_title": new_task.issue_title,
         "issue_description": new_task.issue_description,
         "repository_url": new_task.repository_url,
-        "repository_path": "/workspace/repo"
+        "repository_path": "/workspace/repo",
     }
     background_tasks.add_task(dispatch_to_agent, dispatch_payload)
     return {"task": new_task, "agent_dispatch_payload": dispatch_payload}
 
+
 @router.get("/")
 def get_all_tasks(db: Session = Depends(get_db)):
     return db.query(Task).order_by(Task.id.desc()).all()
+
 
 @router.get("/{task_id}")
 def get_task(task_id: str, db: Session = Depends(get_db)):
@@ -78,13 +113,22 @@ def get_task(task_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Task not found")
     return task
 
+
 @router.post("/{task_id}/kill")
 async def kill_task(task_id: str, db: Session = Depends(get_db)):
     task = db.query(Task).filter(Task.task_id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     task.status = "Killed"
-    db.add(AgentLog(task_id=task_id, stage="KillSwitch", message="Emergency Kill Switch activated by user"))
+    db.add(
+        AgentLog(
+            task_id=task_id,
+            stage="KillSwitch",
+            message="Emergency Kill Switch activated by user",
+        )
+    )
     db.commit()
-    await manager.broadcast({"event": "task_killed", "task_id": task_id, "status": "Killed"})
+    await manager.broadcast(
+        {"event": "task_killed", "task_id": task_id, "status": "Killed"}
+    )
     return {"success": True, "task_id": task_id, "status": "Killed"}
