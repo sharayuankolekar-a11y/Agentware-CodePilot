@@ -1,0 +1,16 @@
+# Secrets & Environment
+.env
+
+# Backups & OS files
+_backup_node/
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / Frontend
+node_modules/
+dist/

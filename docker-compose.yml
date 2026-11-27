@@ -1,0 +1,10 @@
+services:
+  backend:
+    build: .
+    container_name: codepilot-backend
+    ports:
+      - "5000:5000"
+    env_file:
+      - .env
+    volumes:
+      - .:/app
