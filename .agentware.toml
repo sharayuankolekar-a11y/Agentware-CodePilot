@@ -1,0 +1,5 @@
+[project]
+name = "CodePilot"
+track = "Autonomous Software Engineering"
+pitch = "A sandboxed, deterministic FSM coding agent with code-enforced security guardrails, live kill switch, and auditable execution traces."
+license = "MIT"
