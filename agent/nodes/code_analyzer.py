@@ -1,3 +1,4 @@
+
 import json
 import os
 from pathlib import Path
@@ -96,9 +97,10 @@ def run_code_analyzer(state: dict) -> dict:
             "security_rules_loaded": True,
         }
 
-    # Never allow the model to select an undiscovered file.
+    # Only analyze discovered files with eligible source extensions.
     valid_files = [
-        path for path in affected_files
+        path
+        for path in affected_files
         if isinstance(path, str)
         and path in file_contents
         and Path(path).suffix.lower() in {
@@ -123,7 +125,10 @@ def run_code_analyzer(state: dict) -> dict:
         }
 
     # Explicit mock mode must never call the external AI service.
-    mock_mode = os.getenv("MOCK_AI", "false").strip().lower() == "true"
+    mock_mode = (
+        os.getenv("MOCK_AI", "false").strip().lower() == "true"
+    )
+
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
 
     if mock_mode or not api_key:
@@ -135,7 +140,11 @@ def run_code_analyzer(state: dict) -> dict:
         )
 
     try:
-        client = genai.Client(api_key=api_key)
+        # Limit the Gemini HTTP request to 30 seconds.
+        client = genai.Client(
+            api_key=api_key,
+            http_options={"timeout": 30000},
+        )
 
         prompt = f"""
 {instructions}
@@ -173,7 +182,7 @@ Return exactly this JSON structure:
 
         model = os.getenv(
             "GEMINI_MODEL",
-            "gemini-3.8-flash"
+            "gemini-3.8-flash",
         )
 
         response = client.models.generate_content(
@@ -193,6 +202,7 @@ Return exactly this JSON structure:
         root_cause = result.get("root_cause")
         fix_strategy = result.get("fix_strategy")
 
+        # Reject targets outside the investigator's discovered files.
         if target not in valid_files:
             raise ValueError(
                 "AI selected a file outside the eligible file list."
@@ -218,6 +228,7 @@ Return exactly this JSON structure:
         }
 
     except Exception as error:
+        # Fail safely: never invent a fix when Gemini is unavailable.
         fallback = build_fallback_analysis(
             title,
             description,
