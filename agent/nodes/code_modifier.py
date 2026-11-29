@@ -1,4 +1,3 @@
-
 import os
 import json
 import shutil
@@ -8,6 +7,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from dotenv import load_dotenv
 from google import genai
+from groq import Groq
 
 from security.permission_manager import check_file_write_permission
 from security.secret_scanner import scan_for_secrets
@@ -368,6 +368,53 @@ def validate_patch(
     }
 
 
+
+def generate_ai_response(prompt: str) -> str:
+    """Generate text with the provider selected in AI_PROVIDER."""
+
+    provider = os.getenv("AI_PROVIDER", "groq").strip().lower()
+
+    if provider == "groq":
+        api_key = os.getenv("GROQ_API_KEY", "").strip()
+        if not api_key:
+            raise ValueError("GROQ_API_KEY is missing")
+
+        model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+        client = Groq(api_key=api_key, timeout=60.0)
+        response = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.1,
+            max_tokens=8000,
+            response_format={"type": "json_object"},
+        )
+        content = response.choices[0].message.content
+
+    elif provider == "gemini":
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        if not api_key:
+            raise ValueError("GEMINI_API_KEY is missing")
+
+        model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+        client = genai.Client(
+            api_key=api_key,
+            http_options={"timeout": 60000},
+        )
+        response = client.models.generate_content(
+            model=model,
+            contents=prompt,
+        )
+        content = response.text
+
+    else:
+        raise ValueError("Unsupported AI_PROVIDER configuration")
+
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError(f"{provider} returned an empty response")
+
+    return content.strip()
+
+
 def generate_code_patch(state: dict) -> dict:
     """Generate a patch using controlled mock mode or Gemini."""
 
@@ -422,13 +469,6 @@ def generate_code_patch(state: dict) -> dict:
         print("[CodePilot] Controlled mock patch generated.")
 
     else:
-        api_key = os.getenv("GEMINI_API_KEY", "").strip()
-
-        if not api_key:
-            raise ValueError("GEMINI_API_KEY is missing")
-
-        client = genai.Client(api_key=api_key)
-
         prompt = f"""
 You are CodePilot, an AI software engineering agent.
 
@@ -466,14 +506,7 @@ Return exactly this JSON structure:
 }}
 """
 
-        model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-
-        response = client.models.generate_content(
-            model=model,
-            contents=prompt,
-        )
-
-        patch = parse_json_response(response.text)
+        patch = parse_json_response(generate_ai_response(prompt))
 
     return validate_patch(patch, file_path)
 
@@ -647,13 +680,6 @@ def repair_code(state: dict) -> dict:
         if not isinstance(test_output, str):
             raise ValueError("Invalid test failure output")
 
-        api_key = os.getenv("GEMINI_API_KEY", "").strip()
-
-        if not api_key:
-            raise ValueError("GEMINI_API_KEY is missing")
-
-        client = genai.Client(api_key=api_key)
-
         prompt = f"""
 You are CodePilot performing a bounded code repair.
 
@@ -681,15 +707,8 @@ Return exactly this JSON structure:
 }}
 """
 
-        model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
-
-        response = client.models.generate_content(
-            model=model,
-            contents=prompt,
-        )
-
         patch = validate_patch(
-            parse_json_response(response.text),
+            parse_json_response(generate_ai_response(prompt)),
             file_path,
         )
 
