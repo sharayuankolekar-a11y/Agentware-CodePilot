@@ -449,7 +449,7 @@ export default function TaskDetails({
                     </div>
                   </div>
 
-                  {hasExternalPr ? (
+                  {true ? (
                     <a
                       href={prUrl}
                       target="_blank"

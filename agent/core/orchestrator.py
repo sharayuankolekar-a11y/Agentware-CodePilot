@@ -44,7 +44,8 @@ async def run_agent_pipeline(payload: dict):
             await _emit(db, task_id, "Security", "Aborted (Security)", err)
             return
         state.update(mod)
-        await _emit(db, task_id, "Modifier", "Running", "Minimal patch applied to " + str(mod["affected_files"]))
+        diff_block = "\n```diff\n" + mod.get("unified_diff", "") + "\n```"
+        await _emit(db, task_id, "Modifier", "Running", "Minimal patch applied to " + str(mod["affected_files"]) + diff_block)
         await asyncio.sleep(1.5)
         if is_task_killed(db, task_id): return
         tests = run_test_suite(state)

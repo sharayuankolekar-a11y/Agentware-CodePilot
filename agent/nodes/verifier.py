@@ -10,7 +10,7 @@ def run_verifier(state: dict) -> dict:
     pr = prepare_pull_request(
         task_id=state["task_id"],
         branch_name=f"fix/{task_slug}",
-        repo_url=state.get("repository_url", ""),
+        repo_url=state.get("repository_url", ""), repo_path=state.get("repository_path", ""), issue_title=state.get("issue_title", ""),
         auto_merge=False,
     )
     return {
