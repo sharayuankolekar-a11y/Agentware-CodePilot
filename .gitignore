@@ -15,3 +15,25 @@ venv/
 node_modules/
 dist/
 *.db
+# Test and coverage artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Logs and temporary files
+*.log
+*.tmp
+temp/
+tmp/
+
+# Local workspaces and generated backups
+codepilot_workspace/
+*_workspace/
+*.backup
+# Local credentials and diagnostic files
+.env.backup-before-live-ai
+gemini_analyzer_diagnostic.py
+groq_patch_diagnostic.py
+patch_application_diagnostic.py
+test_docker_verification.py

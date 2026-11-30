@@ -1,0 +1,15 @@
+FROM python:3.11-slim
+
+WORKDIR /workspace
+
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir -r requirements.txt pytest
+
+RUN useradd --uid 10001 --no-create-home sandbox
+
+ENV PYTEST_ADDOPTS="-p no:cacheprovider"
+
+USER sandbox
+
+CMD ["python", "-m", "pytest", "-q"]
