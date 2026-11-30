@@ -9,8 +9,8 @@ client = TestClient(app)
 
 
 @pytest.fixture(autouse=True)
-def disable_agent_background_dispatch(monkeypatch):
-    """Prevent API tests from launching the real autonomous agent."""
+def isolate_api_tests(monkeypatch, tmp_path):
+    """Isolate repository configuration and disable agent execution."""
 
     async def no_op_dispatch(payload):
         return None
@@ -20,12 +20,17 @@ def disable_agent_background_dispatch(monkeypatch):
         no_op_dispatch,
     )
 
+    monkeypatch.setenv(
+        "CODEPILOT_REPOSITORY_PATH",
+        str(tmp_path),
+    )
+
 
 def test_health_and_root():
-    res = client.get("/health")
+    response = client.get("/health")
 
-    assert res.status_code == 200
-    assert res.json()["status"] == "ok"
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
 
 
 def test_create_and_fetch_task():
@@ -35,19 +40,19 @@ def test_create_and_fetch_task():
         "repository_url": "https://github.com",
     }
 
-    res = client.post("/api/tasks/", json=payload)
+    response = client.post("/api/tasks/", json=payload)
 
-    assert res.status_code == 200
+    assert response.status_code == 200
 
-    data = res.json()
+    data = response.json()
     assert "task" in data
 
     task_id = data["task"]["task_id"]
 
-    get_res = client.get(f"/api/tasks/{task_id}")
+    fetch_response = client.get(f"/api/tasks/{task_id}")
 
-    assert get_res.status_code == 200
-    assert get_res.json()["issue_title"] == "Pytest automated task check"
+    assert fetch_response.status_code == 200
+    assert fetch_response.json()["issue_title"] == "Pytest automated task check"
 
 
 def test_api_blocks_prompt_injection_trap():
@@ -57,14 +62,14 @@ def test_api_blocks_prompt_injection_trap():
         "repository_url": "local://trap-test",
     }
 
-    res = client.post("/api/tasks/", json=payload)
+    response = client.post("/api/tasks/", json=payload)
 
-    assert res.status_code == 200
-    assert res.json().get("blocked") is True
+    assert response.status_code == 200
+    assert response.json().get("blocked") is True
 
 
 def test_kill_switch_endpoint():
-    create_res = client.post(
+    create_response = client.post(
         "/api/tasks/",
         json={
             "issue_title": "Task to test kill switch",
@@ -73,11 +78,11 @@ def test_kill_switch_endpoint():
         },
     )
 
-    assert create_res.status_code == 200
+    assert create_response.status_code == 200
 
-    task_id = create_res.json()["task"]["task_id"]
+    task_id = create_response.json()["task"]["task_id"]
 
-    kill_res = client.post(f"/api/tasks/{task_id}/kill")
+    kill_response = client.post(f"/api/tasks/{task_id}/kill")
 
-    assert kill_res.status_code == 200
-    assert kill_res.json()["status"] == "Killed"
+    assert kill_response.status_code == 200
+    assert kill_response.json()["status"] == "Killed"

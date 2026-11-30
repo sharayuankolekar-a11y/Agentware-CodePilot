@@ -1,5 +1,4 @@
-
-import os
+﻿import os
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
@@ -19,40 +18,83 @@ from agent.core.orchestrator import run_agent_pipeline
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
 
-def get_repository_path() -> str:
-    """Resolve and validate the configured repository directory."""
+PROJECT_ROOT = Path(__file__).resolve().parents[4]
 
-    configured_path = os.getenv(
-        "CODEPILOT_REPOSITORY_PATH", ""
-    ).strip()
+DEMO_REPOSITORIES = {
+    "local://demo-email-validation": (
+        PROJECT_ROOT / "demo_repositories" / "email-validation"
+    ),
+    "local://demo-pricing-calc": (
+        PROJECT_ROOT / "demo_repositories" / "pricing-calculator"
+    ),
+    "local://trap-pack-test": (
+        PROJECT_ROOT / "demo_repositories" / "security-trap"
+    ),
+}
 
-    if not configured_path:
+
+def resolve_repository_path(repository_url: str) -> str:
+    """
+    Resolve a repository using a fixed local allowlist.
+
+    Arbitrary local paths and remote clone URLs are not accepted.
+    The environment-configured repository is retained only for
+    legacy non-local API clients and existing integration tests.
+    """
+
+    if not isinstance(repository_url, str):
         raise HTTPException(
-            status_code=500,
-            detail="CODEPILOT_REPOSITORY_PATH is not configured.",
+            status_code=400,
+            detail="Invalid repository identifier.",
+        )
+
+    repository_url = repository_url.strip()
+
+    if repository_url in DEMO_REPOSITORIES:
+        supplied_path = DEMO_REPOSITORIES[repository_url]
+
+    elif repository_url.startswith("local://"):
+        raise HTTPException(
+            status_code=400,
+            detail="Unknown local demo repository.",
+        )
+
+    else:
+        configured_path = os.getenv(
+            "CODEPILOT_REPOSITORY_PATH",
+            "",
+        ).strip()
+
+        if not configured_path:
+            raise HTTPException(
+                status_code=400,
+                detail="Repository is not in the approved demo allowlist.",
+            )
+
+        supplied_path = Path(configured_path).expanduser()
+
+    if supplied_path.is_symlink():
+        raise HTTPException(
+            status_code=400,
+            detail="Repository cannot be a symbolic link.",
         )
 
     try:
-        repository = Path(configured_path).expanduser().resolve(
-            strict=True
-        )
-
-        if not repository.is_dir():
-            raise HTTPException(
-                status_code=500,
-                detail="Configured repository path is not a directory.",
-            )
-
-        return str(repository)
-
-    except HTTPException:
-        raise
+        repository = supplied_path.resolve(strict=True)
 
     except (OSError, RuntimeError):
         raise HTTPException(
-            status_code=500,
-            detail="Configured repository directory is unavailable.",
+            status_code=400,
+            detail="Repository directory is unavailable.",
         )
+
+    if not repository.is_dir():
+        raise HTTPException(
+            status_code=400,
+            detail="Repository path is not a directory.",
+        )
+
+    return str(repository)
 
 
 async def dispatch_to_agent(payload: dict):
@@ -65,10 +107,10 @@ async def create_task(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    # 1. Validate issue input
+    # 1. Validate issue input.
     valid_check = validate_issue_input(
         payload.issue_title,
-        payload.issue_description,
+        payload.issue_description or "",
     )
 
     if not valid_check["valid"]:
@@ -77,24 +119,19 @@ async def create_task(
             detail=valid_check["reason"],
         )
 
-    # 2. Validate repository configuration
-    repository_path = get_repository_path()
-
-    # 3. Generate task ID
+    # 2. Generate task ID.
     count = db.query(Task).count() + 1
     generated_id = f"TASK-{count:03d}"
 
-    # 4. Scan for prompt injection
-    desc_text = payload.issue_description or ""
-
+    # 3. Scan issue content before repository resolution or dispatch.
     combined_text = (
-        f"{payload.issue_title}\n{desc_text}"
+        f"{payload.issue_title}\n"
+        f"{payload.issue_description or ''}"
     )
 
     injection = scan_for_prompt_injection(combined_text)
 
     if injection["detected"]:
-
         blocked_task = Task(
             task_id=generated_id,
             issue_title=payload.issue_title,
@@ -105,15 +142,14 @@ async def create_task(
 
         db.add(blocked_task)
 
-        matches_str = str(injection["matches"])
-
         db.add(
             SecurityAlert(
                 task_id=generated_id,
                 alert_type="Prompt Injection",
                 severity="High",
                 description=(
-                    f"Blocked malicious pattern(s): {matches_str}"
+                    "Blocked malicious pattern(s): "
+                    f"{injection['matches']}"
                 ),
             )
         )
@@ -122,9 +158,7 @@ async def create_task(
             AgentLog(
                 task_id=generated_id,
                 stage="Security",
-                message=(
-                    "Task aborted: Prompt injection detected"
-                ),
+                message="Task aborted: Prompt injection detected.",
             )
         )
 
@@ -140,10 +174,15 @@ async def create_task(
         return {
             "blocked": True,
             "task_id": generated_id,
-            "reason": "Prompt injection detected and logged",
+            "reason": "Prompt injection detected and logged.",
         }
 
-    # 5. Create task
+    # 4. Resolve the approved repository.
+    repository_path = resolve_repository_path(
+        payload.repository_url
+    )
+
+    # 5. Create task.
     new_task = Task(
         task_id=generated_id,
         issue_title=payload.issue_title,
@@ -159,8 +198,8 @@ async def create_task(
             task_id=generated_id,
             stage="System",
             message=(
-                "Input validated & passed security scan. "
-                "Queued for Agent."
+                "Input validated, security scan passed, "
+                "approved repository resolved."
             ),
         )
     )
@@ -168,7 +207,7 @@ async def create_task(
     db.commit()
     db.refresh(new_task)
 
-    # 6. Prepare agent dispatch payload
+    # 6. Prepare agent dispatch payload.
     dispatch_payload = {
         "task_id": new_task.task_id,
         "issue_title": new_task.issue_title,
@@ -177,7 +216,7 @@ async def create_task(
         "repository_path": repository_path,
     }
 
-    # 7. Dispatch background agent
+    # 7. Dispatch background agent.
     background_tasks.add_task(
         dispatch_to_agent,
         dispatch_payload,
@@ -243,7 +282,7 @@ async def kill_task(
         AgentLog(
             task_id=task_id,
             stage="KillSwitch",
-            message="Emergency Kill Switch activated by user",
+            message="Emergency Kill Switch activated by user.",
         )
     )
 

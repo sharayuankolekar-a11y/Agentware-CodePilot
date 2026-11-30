@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-export const WS_URL = "ws://localhost:5000/ws";
+export const WS_URL = "ws://localhost:8000/ws";
 
 export function useAgentStatus(onEvent) {
   const [connected, setConnected] = useState(false);

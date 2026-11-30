@@ -1,3 +1,4 @@
+
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -12,28 +13,32 @@ import {
   Search,
   Hash,
 } from "lucide-react";
+
 import {
   createTask,
   fetchRepoInfo,
   fetchGitHubIssue,
 } from "../services/api";
+
 import TaskCard from "../components/TaskCard";
 import { isGitHubUrl } from "../utils/taskHelpers";
+
 
 const PRESETS = [
   {
     label: "1. Empty Email Validation",
     tag: "Validation Fix",
     issue_title: "Fix login validation",
-    issue_description: "Invalid or empty email addresses are accepted without error.",
-    repository_url: "https://github.com",
+    issue_description:
+      "Inspect email validation and ensure empty or malformed addresses are rejected.",
+    repository_url: "local://demo-email-validation",
   },
   {
     label: "2. Boundary Discount ($100)",
     tag: "Logic Boundary",
     issue_title: "Fix $100 tier boundary discount logic",
     issue_description:
-      "Orders of exactly $100 do not receive the 10% tier discount (> instead of >=).",
+      "Orders of exactly $100 do not receive the 10% tier discount. Investigate the boundary condition and correct it.",
     repository_url: "local://demo-pricing-calc",
   },
   {
@@ -46,6 +51,7 @@ const PRESETS = [
   },
 ];
 
+
 export default function Tasks({
   tasks = [],
   pullRequests = [],
@@ -55,6 +61,7 @@ export default function Tasks({
   const [title, setTitle] = useState("");
   const [desc, setDesc] = useState("");
   const [repo, setRepo] = useState("https://github.com");
+
   const [issueNumber, setIssueNumber] = useState("");
   const [activePreset, setActivePreset] = useState(null);
 
@@ -68,496 +75,683 @@ export default function Tasks({
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
-  const [touched, setTouched] = useState({ repo: false, title: false });
+
+  const [touched, setTouched] = useState({
+    repo: false,
+    title: false,
+  });
 
   const [taskQuery, setTaskQuery] = useState("");
+
   const navigate = useNavigate();
+
 
   const prByTaskId = useMemo(() => {
     const map = {};
+
     for (const pr of pullRequests) {
-      if (pr.task_id && !map[pr.task_id]) map[pr.task_id] = pr;
+      if (pr.task_id && !map[pr.task_id]) {
+        map[pr.task_id] = pr;
+      }
     }
+
     return map;
   }, [pullRequests]);
 
+
   const filteredTasks = useMemo(() => {
-    if (!taskQuery.trim()) return tasks;
-    const q = taskQuery.trim().toLowerCase();
+    if (!taskQuery.trim()) {
+      return tasks;
+    }
+
+    const query = taskQuery.trim().toLowerCase();
+
     return tasks.filter(
-      (t) =>
-        (t.task_id || "").toLowerCase().includes(q) ||
-        (t.issue_title || "").toLowerCase().includes(q) ||
-        (t.repository_url || "").toLowerCase().includes(q)
+      (task) =>
+        (task.task_id || "").toLowerCase().includes(query) ||
+        (task.issue_title || "").toLowerCase().includes(query) ||
+        (task.repository_url || "").toLowerCase().includes(query)
     );
   }, [tasks, taskQuery]);
 
-  const applyPreset = (p) => {
-    setActivePreset(p.label);
-    setTitle(p.issue_title);
-    setDesc(p.issue_description);
-    setRepo(p.repository_url);
+
+  const applyPreset = (preset) => {
+    setActivePreset(preset.label);
+
+    setTitle(preset.issue_title);
+    setDesc(preset.issue_description);
+    setRepo(preset.repository_url);
+
     setRepoInfo(null);
     setRepoError(null);
+
     setIssueMeta(null);
     setIssueError(null);
+
     setSubmitError(null);
+
+    setTouched({
+      repo: false,
+      title: false,
+    });
   };
 
+
   const handleInspectRepo = async () => {
-    if (!repo.trim()) return;
+    if (!repo.trim()) {
+      return;
+    }
+
+    if (repo.startsWith("local://")) {
+      setRepoError(
+        "Local demo repositories are resolved by CodePilot. GitHub inspection is not available for these presets."
+      );
+      setRepoInfo(null);
+      return;
+    }
+
+    if (!isGitHubUrl(repo.trim())) {
+      setRepoError("Enter a valid GitHub repository URL.");
+      setRepoInfo(null);
+      return;
+    }
+
     setRepoLoading(true);
     setRepoError(null);
     setRepoInfo(null);
+
     try {
       const info = await fetchRepoInfo(repo.trim());
       setRepoInfo(info);
     } catch (err) {
-      setRepoError(err?.message || "Could not fetch repository details.");
+      setRepoError(
+        err?.message || "Could not fetch repository details."
+      );
     } finally {
       setRepoLoading(false);
     }
   };
 
+
   const handleFetchIssue = async () => {
-    const num = parseInt(issueNumber, 10);
-    if (!repo.trim() || Number.isNaN(num) || num <= 0) {
-      setIssueError("Enter a valid GitHub repository URL and positive issue number.");
+    const number = parseInt(issueNumber, 10);
+
+    if (
+      !repo.trim() ||
+      Number.isNaN(number) ||
+      number <= 0
+    ) {
+      setIssueError(
+        "Enter a valid GitHub repository URL and positive issue number."
+      );
       return;
     }
+
+    if (!isGitHubUrl(repo.trim())) {
+      setIssueError(
+        "Fetching GitHub issues is available only for GitHub repositories."
+      );
+      return;
+    }
+
     setIssueLoading(true);
     setIssueError(null);
     setIssueMeta(null);
+
     try {
-      const issue = await fetchGitHubIssue(repo.trim(), num);
+      const issue = await fetchGitHubIssue(
+        repo.trim(),
+        number
+      );
+
       setTitle(issue.title || "");
       setDesc(issue.body || "");
+
       setIssueMeta(issue);
       setActivePreset(null);
     } catch (err) {
-      setIssueError(err?.message || "Could not load GitHub issue.");
+      setIssueError(
+        err?.message || "Could not load GitHub issue."
+      );
     } finally {
       setIssueLoading(false);
     }
   };
 
+
   const repoInvalid = touched.repo && !repo.trim();
   const titleInvalid = touched.title && !title.trim();
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setTouched({ repo: true, title: true });
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    setTouched({
+      repo: true,
+      title: true,
+    });
+
     setSubmitError(null);
 
     if (!repo.trim() || !title.trim()) {
-      setSubmitError("Repository URL and Issue Title are required.");
+      setSubmitError(
+        "Repository identifier and Issue Title are required."
+      );
       return;
     }
 
     setSubmitting(true);
+
     try {
-      const res = await createTask({
+      const response = await createTask({
         issue_title: title.trim(),
         issue_description: desc,
         repository_url: repo.trim(),
       });
+
       setTitle("");
       setDesc("");
+
       setActivePreset(null);
       setIssueMeta(null);
-      setTouched({ repo: false, title: false });
-      if (onTaskCreated) await onTaskCreated();
-      if (res.blocked) {
+
+      setTouched({
+        repo: false,
+        title: false,
+      });
+
+      if (onTaskCreated) {
+        await onTaskCreated();
+      }
+
+      if (response.blocked) {
         navigate("/security");
-      } else if (res.task && res.task.task_id) {
-        navigate("/tasks/" + res.task.task_id);
+      } else if (
+        response.task &&
+        response.task.task_id
+      ) {
+        navigate("/tasks/" + response.task.task_id);
       }
     } catch (err) {
-      setSubmitError(err?.message || "Failed to dispatch task to backend.");
+      setSubmitError(
+        err?.message || "Failed to dispatch task to backend."
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
-  const canInspectGitHub = isGitHubUrl(repo);
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-          Tasks &amp; New Autonomous Run
-        </h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Connect a GitHub repository and issue, or test the pipeline using built-in demo &amp; security presets.
-        </p>
+
+      {/* PAGE HEADER */}
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+
+        <div>
+          <h1 className="text-2xl font-bold text-white">
+            Agent Tasks
+          </h1>
+
+          <p className="mt-1 text-sm text-slate-400">
+            Submit software issues and let CodePilot investigate,
+            modify, and verify code changes.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 text-sm text-slate-400">
+          <Sparkles size={16} />
+          Autonomous coding agent
+        </div>
+
       </div>
 
-      {/* New Task Card */}
-      <section
-        aria-labelledby="new-task-heading"
-        className="cp-card bg-[#13161F] border border-[#222634] rounded-2xl p-5 sm:p-6 space-y-6"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[#222634]">
-          <div>
-            <h2 id="new-task-heading" className="text-lg font-semibold text-white">
-              New Autonomous Repair Task
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              1-Click Demo &amp; Security Presets (Zero Credentials Required)
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-1 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/30 w-fit">
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            Gemini Code Analyzer
-          </span>
+
+      {/* TASK CREATION */}
+
+      <section className="rounded-xl border border-slate-600/80 bg-black p-5 shadow-sm">
+
+        <div className="mb-5 flex items-center gap-2 text-white">
+          <GitBranch size={19} />
+
+          <h2 className="text-lg font-semibold text-white">
+            Create New Task
+          </h2>
         </div>
 
-        {/* Presets */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-          {PRESETS.map((p) => {
-            const selected = activePreset === p.label;
-            const isTrap = p.tag === "Security Trap";
-            return (
+
+        {/* PRESETS */}
+
+        <div className="mb-6">
+
+          <h3 className="mb-3 text-sm font-semibold text-slate-400">
+            Demo Scenarios
+          </h3>
+
+          <div className="grid gap-3 md:grid-cols-3">
+
+            {PRESETS.map((preset) => (
+
               <button
-                key={p.label}
+                key={preset.label}
                 type="button"
-                onClick={() => applyPreset(p)}
-                aria-pressed={selected}
-                className={`text-left p-3.5 rounded-xl border transition flex flex-col justify-between gap-2 ${
-                  selected
-                    ? "bg-blue-500/15 border-blue-500/60 text-white"
-                    : "bg-[#0B0D12] border-[#222634] hover:border-blue-500/40 text-slate-200"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded border ${
-                      isTrap
-                        ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-                        : "bg-blue-500/10 text-blue-300 border-blue-500/25"
-                    }`}
-                  >
-                    {p.tag}
-                  </span>
-                  {selected && (
-                    <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" aria-hidden="true" />
-                  )}
-                </div>
-                <div className="font-mono text-xs font-semibold text-blue-300">
-                  {p.label}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {submitError && (
-          <div
-            role="alert"
-            className="rounded-xl bg-rose-500/10 border border-rose-500/40 p-3.5 flex items-start gap-2.5 text-sm text-rose-200"
-          >
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
-            <span>{submitError}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-          {/* Repository URL + Inspect Repo */}
-          <div className="space-y-2">
-            <label
-              htmlFor="repo-url"
-              className="block text-xs font-mono uppercase tracking-wider text-slate-300"
-            >
-              Repository URL <span className="text-rose-400" aria-hidden="true">*</span>
-            </label>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <div className="relative flex-1">
-                <GitBranch
-                  className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  id="repo-url"
-                  name="repository_url"
-                  type="url"
-                  value={repo}
-                  onChange={(e) => {
-                    setRepo(e.target.value);
-                    setActivePreset(null);
-                  }}
-                  onBlur={() => setTouched((t) => ({ ...t, repo: true }))}
-                  placeholder="https://github.com/owner/repo or local://demo-pricing-calc"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  aria-invalid={repoInvalid}
-                  aria-describedby={repoInvalid ? "repo-error" : "repo-hint"}
-                  className={`w-full bg-[#0B0D12] border rounded-lg pl-9 pr-3 py-2.5 min-h-[44px] text-sm font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none transition ${
-                    repoInvalid
-                      ? "border-rose-500 focus:border-rose-400"
-                      : "border-[#222634] focus:border-blue-500"
+                onClick={() => applyPreset(preset)}
+                className={`rounded-lg border p-4 text-left transition ${activePreset === preset.label
+                    ? "border-blue-500/80 bg-[#1B2B40]"
+                    : "border-slate-600/80 bg-black hover:border-blue-400/70 hover:bg-slate-900/60"
                   }`}
-                  required
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleInspectRepo}
-                disabled={!canInspectGitHub || repoLoading}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-[#0B0D12] border border-[#222634] hover:border-blue-500/50 text-xs font-mono font-medium text-slate-200 hover:text-blue-300 disabled:opacity-45 disabled:cursor-not-allowed transition shrink-0"
               >
-                {repoLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Search className="w-4 h-4" aria-hidden="true" />
-                )}
-                <span>{repoLoading ? "Fetching..." : "Inspect Repo"}</span>
-              </button>
-            </div>
 
-            {repoInvalid ? (
-              <p id="repo-error" className="text-xs text-rose-400">
-                Please enter a repository URL or local demo reference.
-              </p>
-            ) : (
-              <p id="repo-hint" className="text-xs text-slate-500">
-                Enter a GitHub repository URL (`https://github.com/owner/repo`) to inspect metadata and import issues, or use a `local://` demo target.
-              </p>
-            )}
+                <div className="mb-2 flex items-center justify-between">
 
-            {repoError && (
-              <div
-                role="alert"
-                className="rounded-lg bg-rose-500/10 border border-rose-500/35 px-3 py-2 text-xs text-rose-300"
-              >
-                {repoError}
-              </div>
-            )}
-
-            {repoInfo && (
-              <div className="rounded-xl bg-[#0B0D12] border border-blue-500/30 p-3.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-bold text-blue-300">
-                    {repoInfo.full_name}
+                  <span className="text-xs font-semibold text-blue-500">
+                    {preset.tag}
                   </span>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
-                    {repoInfo.language && (
-                      <span className="px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30">
-                        {repoInfo.language}
-                      </span>
-                    )}
-                    <span className="px-2 py-0.5 rounded bg-[#13161F] text-slate-300 border border-[#222634]">
-                      branch: {repoInfo.default_branch}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#13161F] text-slate-300 border border-[#222634] tabular-nums">
-                      open issues: {repoInfo.open_issues}
-                    </span>
-                  </div>
+
+                  {activePreset === preset.label && (
+                    <CheckCircle2
+                      size={17}
+                      className="text-blue-500"
+                    />
+                  )}
+
                 </div>
-                {repoInfo.description && (
-                  <p className="text-xs text-slate-400">{repoInfo.description}</p>
-                )}
-              </div>
-            )}
+
+                <p className="text-sm font-semibold text-white">
+                  {preset.label}
+                </p>
+
+                <p className="mt-2 break-all text-xs text-slate-400">
+                  {preset.repository_url}
+                </p>
+
+              </button>
+
+            ))}
+
           </div>
 
-          {/* Optional GitHub Issue Importer */}
-          <div className="rounded-xl bg-[#0B0D12]/80 border border-[#222634] p-4 space-y-2.5">
-            <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-              <div className="flex-1 space-y-1">
-                <label
-                  htmlFor="github-issue-num"
-                  className="block text-xs font-mono uppercase tracking-wider text-slate-300"
-                >
-                  Import from GitHub Issue # (Optional)
-                </label>
-                <div className="relative">
-                  <Hash
-                    className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="github-issue-num"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={issueNumber}
-                    onChange={(e) => setIssueNumber(e.target.value.replace(/[^0-9]/g, ""))}
-                    placeholder="e.g. 42"
-                    disabled={!canInspectGitHub}
-                    className="w-full bg-[#13161F] border border-[#222634] rounded-lg pl-9 pr-3 py-2 min-h-[42px] text-sm font-mono text-slate-100 placeholder:text-slate-500 disabled:opacity-45 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
-              </div>
+        </div>
+
+
+        {/* FORM */}
+
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-5"
+        >
+
+          {/* REPOSITORY */}
+
+          <div>
+
+            <label className="mb-2 block text-sm font-medium text-slate-200">
+              Repository URL or Demo Identifier
+            </label>
+
+            <input
+              type="text"
+              value={repo}
+              onChange={(event) => {
+                setRepo(event.target.value);
+
+                setRepoInfo(null);
+                setRepoError(null);
+                setIssueError(null);
+
+                setActivePreset(null);
+              }}
+              onBlur={() =>
+                setTouched((previous) => ({
+                  ...previous,
+                  repo: true,
+                }))
+              }
+              placeholder="https://github.com/owner/repository"
+              className={`w-full rounded-lg border bg-[#0B0D12] px-4 py-3 text-slate-100 placeholder:text-slate-500 outline-none transition focus:border-blue-500 ${repoInvalid
+                  ? "border-red-500"
+                  : "border-slate-700"
+                }`}
+            />
+
+            {repoInvalid && (
+              <p className="mt-1 text-xs text-red-400">
+                Repository identifier is required.
+              </p>
+            )}
+
+            <p className="mt-2 text-xs text-slate-400">
+              For the included demos, select a preset above.
+              Only configured local demo identifiers are accepted
+              by the demo backend.
+            </p>
+
+          </div>
+
+
+          {/* REPOSITORY ACTIONS */}
+
+          <div className="flex flex-wrap gap-3">
+
+            <button
+              type="button"
+              onClick={handleInspectRepo}
+              disabled={repoLoading || !repo.trim()}
+              className="flex items-center gap-2 rounded-lg border border-slate-700 bg-[#0B0D12] px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+
+              {repoLoading ? (
+                <Loader2
+                  size={16}
+                  className="animate-spin"
+                />
+              ) : (
+                <Search size={16} />
+              )}
+
+              Inspect Repository
+
+            </button>
+
+
+            <div className="flex items-center gap-2">
+
+              <input
+                type="number"
+                min="1"
+                value={issueNumber}
+                onChange={(event) =>
+                  setIssueNumber(event.target.value)
+                }
+                placeholder="GitHub issue #"
+                className="w-36 rounded-lg border border-slate-700 bg-[#0B0D12] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 outline-none focus:border-blue-500"
+              />
+
               <button
                 type="button"
                 onClick={handleFetchIssue}
-                disabled={!canInspectGitHub || !issueNumber || issueLoading}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[42px] rounded-lg bg-[#13161F] border border-[#222634] hover:border-blue-500/50 text-xs font-mono font-medium text-slate-200 hover:text-blue-300 disabled:opacity-45 disabled:cursor-not-allowed transition shrink-0"
+                disabled={issueLoading}
+                className="flex items-center gap-2 rounded-lg border border-slate-700 bg-[#0B0D12] px-4 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
               >
+
                 {issueLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <Loader2
+                    size={16}
+                    className="animate-spin"
+                  />
                 ) : (
-                  <Download className="w-4 h-4" aria-hidden="true" />
+                  <Download size={16} />
                 )}
-                <span>{issueLoading ? "Loading Issue..." : "Load Issue"}</span>
+
+                Fetch Issue
+
               </button>
+
             </div>
 
-            {issueError && (
-              <p role="alert" className="text-xs text-rose-300">
-                {issueError}
-              </p>
-            )}
-
-            {issueMeta && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono pt-1 text-emerald-300">
-                <span>
-                  Loaded Issue #{issueMeta.issue_number} ({issueMeta.state})
-                </span>
-                {issueMeta.html_url && (
-                  <a
-                    href={issueMeta.html_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-blue-400 hover:underline"
-                  >
-                    <span>View on GitHub</span>
-                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                  </a>
-                )}
-              </div>
-            )}
           </div>
 
-          {/* Issue Title */}
-          <div className="space-y-1.5">
-            <label
-              htmlFor="issue-title"
-              className="block text-xs font-mono uppercase tracking-wider text-slate-300"
-            >
-              Issue Title <span className="text-rose-400" aria-hidden="true">*</span>
+
+          {repoError && (
+            <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">
+              {repoError}
+            </div>
+          )}
+
+          {issueError && (
+            <div className="rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">
+              {issueError}
+            </div>
+          )}
+
+
+          {/* REPOSITORY INFO */}
+
+          {repoInfo && (
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4">
+
+              <div className="flex items-center gap-2 font-semibold text-emerald-300">
+                <CheckCircle2 size={17} />
+                Repository inspected
+              </div>
+
+              <pre className="mt-2 overflow-x-auto whitespace-pre-wrap text-xs text-emerald-200">
+                {JSON.stringify(repoInfo, null, 2)}
+              </pre>
+
+            </div>
+          )}
+
+
+          {/* ISSUE INFO */}
+
+          {issueMeta && (
+            <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 p-4">
+
+              <div className="flex items-center gap-2 font-semibold text-blue-300">
+                <Hash size={17} />
+                GitHub issue loaded
+              </div>
+
+              <p className="mt-2 text-sm text-blue-200">
+                {issueMeta.title}
+              </p>
+
+              {issueMeta.html_url && (
+                <a
+                  href={issueMeta.html_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 inline-flex items-center gap-1 text-xs text-blue-400 hover:underline"
+                >
+                  View issue
+                  <ExternalLink size={13} />
+                </a>
+              )}
+
+            </div>
+          )}
+
+
+          {/* ISSUE TITLE */}
+
+          <div>
+
+            <label className="mb-2 block text-sm font-medium text-slate-200">
+              Issue Title
             </label>
+
             <input
-              id="issue-title"
-              name="issue_title"
               type="text"
               value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
+              onChange={(event) => {
+                setTitle(event.target.value);
                 setActivePreset(null);
               }}
-              onBlur={() => setTouched((t) => ({ ...t, title: true }))}
-              placeholder="e.g. Fix login validation"
-              aria-invalid={titleInvalid}
-              aria-describedby={titleInvalid ? "title-error" : undefined}
-              className={`w-full bg-[#0B0D12] border rounded-lg px-3.5 py-2.5 min-h-[44px] text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none transition ${
-                titleInvalid
-                  ? "border-rose-500 focus:border-rose-400"
-                  : "border-[#222634] focus:border-blue-500"
-              }`}
-              required
+              onBlur={() =>
+                setTouched((previous) => ({
+                  ...previous,
+                  title: true,
+                }))
+              }
+              placeholder="Describe the issue to fix"
+              className={`w-full rounded-lg border bg-[#0B0D12] px-4 py-3 text-slate-100 placeholder:text-slate-500 outline-none transition focus:border-blue-500 ${titleInvalid
+                  ? "border-red-500"
+                  : "border-slate-700"
+                }`}
             />
+
             {titleInvalid && (
-              <p id="title-error" className="text-xs text-rose-400">
-                Please provide a concise issue title.
+              <p className="mt-1 text-xs text-red-400">
+                Issue title is required.
               </p>
             )}
+
           </div>
 
-          {/* Issue Description */}
-          <div className="space-y-1.5">
-            <label
-              htmlFor="issue-desc"
-              className="block text-xs font-mono uppercase tracking-wider text-slate-300"
-            >
+
+          {/* ISSUE DESCRIPTION */}
+
+          <div>
+
+            <label className="mb-2 block text-sm font-medium text-slate-200">
               Issue Description
             </label>
+
             <textarea
-              id="issue-desc"
-              name="issue_description"
-              rows={4}
+              rows={5}
               value={desc}
-              onChange={(e) => {
-                setDesc(e.target.value);
+              onChange={(event) => {
+                setDesc(event.target.value);
                 setActivePreset(null);
               }}
-              placeholder="Describe the bug, reproduction steps, or paste GitHub issue details..."
-              className="w-full bg-[#0B0D12] border border-[#222634] rounded-lg px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-blue-500 transition"
+              placeholder="Explain the bug, expected behavior, and relevant details..."
+              className="w-full resize-y rounded-lg border border-slate-700 bg-[#0B0D12] px-4 py-3 text-slate-100 placeholder:text-slate-500 outline-none transition focus:border-blue-500"
             />
+
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+
+          {/* SUBMISSION ERROR */}
+
+          {submitError && (
+            <div className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">
+
+              <AlertCircle
+                size={18}
+                className="mt-0.5 shrink-0"
+              />
+
+              <span>
+                {submitError}
+              </span>
+
+            </div>
+          )}
+
+
+          {/* SUBMIT */}
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+
             <p className="text-xs text-slate-400">
-              All inputs are scanned for prompt injection before entering the sandbox.
+              Tasks run in isolated workspaces. Changes require
+              verification and human approval before merging.
             </p>
+
             <button
               type="submit"
-              disabled={submitting}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-sm shadow-blue-950/50 transition shrink-0"
+              disabled={submitting || loading}
+              className="flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
+
               {submitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  <span>Dispatching...</span>
-                </>
+                <Loader2
+                  size={17}
+                  className="animate-spin"
+                />
               ) : (
-                <>
-                  <Play className="w-4 h-4" aria-hidden="true" />
-                  <span>Launch Autonomous Run</span>
-                </>
+                <Play size={17} />
               )}
+
+              {submitting
+                ? "Submitting..."
+                : "Run CodePilot"}
+
             </button>
+
           </div>
+
         </form>
+
       </section>
 
-      {/* All Tasks List */}
-      <section aria-label="All tasks" className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="text-sm font-mono uppercase tracking-wider text-slate-300">
-            All Tasks ({filteredTasks.length})
+
+      {/* TASK HISTORY */}
+
+      <section className="space-y-4">
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+
+          <h2 className="text-lg font-semibold text-white">
+            Task History
           </h2>
 
-          <search className="relative">
+          <div className="relative">
+
             <Search
-              className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
+              size={16}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
             />
+
             <input
-              type="search"
+              type="text"
               value={taskQuery}
-              onChange={(e) => setTaskQuery(e.target.value)}
-              placeholder="Filter task history..."
-              aria-label="Filter task history"
-              className="w-full sm:w-64 bg-[#13161F] border border-[#222634] rounded-lg pl-8 pr-3 py-1.5 min-h-[36px] text-xs font-mono text-slate-200 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+              onChange={(event) =>
+                setTaskQuery(event.target.value)
+              }
+              placeholder="Search tasks..."
+              className="rounded-lg border border-slate-700 bg-[#0B0D12] py-2 pl-9 pr-4 text-sm text-slate-100 placeholder:text-slate-500 outline-none focus:border-blue-500"
             />
-          </search>
+
+          </div>
+
         </div>
 
+
         {loading ? (
-          <div className="bg-[#13161F] border border-[#222634] rounded-xl p-6 text-sm text-slate-400">
-            Loading task history...
+
+          <div className="flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-black p-8 text-sm text-slate-400">
+
+            <Loader2
+              size={18}
+              className="animate-spin"
+            />
+
+            Loading tasks...
+
           </div>
+
         ) : filteredTasks.length === 0 ? (
-          <div className="bg-[#13161F] border border-[#222634] rounded-xl p-8 text-center text-sm text-slate-400">
-            {tasks.length === 0
-              ? "No tasks found. Submit the form above to start your first run."
-              : "No tasks match your search filter."}
+
+          <div className="rounded-lg border border-dashed border-slate-700 bg-black p-8 text-center">
+
+            <GitBranch
+              size={28}
+              className="mx-auto mb-3 text-slate-500"
+            />
+
+            <p className="font-medium text-slate-200">
+              No tasks found
+            </p>
+
+            <p className="mt-1 text-sm text-slate-400">
+              Create a task or change your search.
+            </p>
+
           </div>
+
         ) : (
-          <div className="space-y-3">
-            {filteredTasks.map((t) => (
+
+          <div className="grid gap-4">
+
+            {filteredTasks.map((task) => (
+
               <TaskCard
-                key={t.task_id}
-                task={t}
-                pullRequest={prByTaskId[t.task_id] || null}
+                key={task.task_id}
+                task={task}
+                pullRequest={prByTaskId[task.task_id]}
               />
+
             ))}
+
           </div>
+
         )}
+
       </section>
+
     </div>
   );
 }
