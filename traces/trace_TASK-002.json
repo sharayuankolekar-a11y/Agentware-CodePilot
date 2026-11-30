@@ -1,0 +1,58 @@
+{
+  "task": [
+    2,
+    "TASK-002",
+    "Fix $100 tier boundary discount logic",
+    "Orders of exactly $100 do not receive the 10% tier discount (> instead of >=).",
+    "local://demo-pricing-calc",
+    "completed",
+    "2026-11-30 12:57:30"
+  ],
+  "logs": [
+    [
+      "System",
+      "Input validated & passed security scan. Queued for Agent.",
+      "2026-11-30 12:57:30"
+    ],
+    [
+      "System",
+      "Execution plan ready (5 stages)",
+      "2026-11-30 12:57:30"
+    ],
+    [
+      "Investigator",
+      "Repository scanned: 3 authorized files discovered",
+      "2026-11-30 12:57:32"
+    ],
+    [
+      "Analyzer",
+      "Target localized: src/pricing.py \u2014 Localized root cause for 'Fix $100 tier boundary discount logic' under strict security policy (1383 chars loaded).",
+      "2026-11-30 12:57:33"
+    ],
+    [
+      "Modifier",
+      "Minimal patch applied to ['src/pricing.py']",
+      "2026-11-30 12:57:35"
+    ],
+    [
+      "Testing",
+      "Sandbox tests: 12/12 passed",
+      "2026-11-30 12:57:36"
+    ],
+    [
+      "Verifier",
+      "Verified! PR ready for human review: https://github.com",
+      "2026-11-30 12:57:38"
+    ]
+  ],
+  "test_results": [
+    [
+      2,
+      "TASK-002",
+      12,
+      12,
+      0,
+      "Passed"
+    ]
+  ]
+}
